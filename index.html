@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Git Tools</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e14;
+    --surface: #111720;
+    --surface2: #161d28;
+    --border: #1e2d3d;
+    --accent: #00d4ff;
+    --accent2: #00ff9d;
+    --accent3: #ff6b35;
+    --accent4: #bf7fff;
+    --text: #cdd9e5;
+    --text-dim: #5a7a9a;
+    --text-bright: #ffffff;
+    --error: #ff4757;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'JetBrains Mono', monospace; min-height: 100vh; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(0,212,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,212,255,0.025) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; z-index: 0; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 36px 24px; position: relative; z-index: 1; }
+
+  header { margin-bottom: 36px; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  .header-left { border-left: 3px solid var(--accent); padding-left: 20px; }
+  .tag { font-size: 11px; color: var(--accent); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 6px; font-weight: 600; }
+  h1 { font-family: 'Syne', sans-serif; font-size: clamp(24px, 4vw, 40px); font-weight: 800; color: var(--text-bright); line-height: 1.1; }
+  h1 span { color: var(--accent); }
+  .subtitle { font-size: 12px; color: var(--text-dim); margin-top: 6px; }
+
+  /* Tab bar */
+  .tab-bar { display: flex; gap: 4px; margin-bottom: 24px; background: var(--surface2); padding: 6px; border-radius: 12px; border: 1px solid var(--border); }
+  .tab-btn { flex: 1; padding: 10px 16px; background: transparent; border: none; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; color: var(--text-dim); cursor: pointer; letter-spacing: 1px; text-transform: uppercase; transition: all 0.2s; white-space: nowrap; }
+  .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+  .tab-btn.active { color: #000; }
+  .tab-btn[data-tab="migration"].active { background: var(--accent); }
+  .tab-btn[data-tab="filediff"].active { background: var(--accent2); }
+  .tab-btn[data-tab="branchdiff"].active { background: var(--accent4); }
+
+  /* Tab panels */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Panels / Cards */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; transition: border-color 0.2s; margin-bottom: 16px; }
+  .panel:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(0,212,255,0.08), 0 0 24px rgba(0,212,255,0.04); }
+  .panel-header { background: var(--surface2); padding: 13px 18px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+  .step-num { width: 22px; height: 22px; background: var(--accent); color: #000; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+  .step-num.green { background: var(--accent2); }
+  .step-num.purple { background: var(--accent4); }
+  .panel-title { font-size: 11px; font-weight: 600; color: var(--text-bright); letter-spacing: 0.5px; }
+  .panel-hint { font-size: 10px; color: var(--text-dim); margin-left: auto; }
+
+  textarea, input[type=text] { width: 100%; background: transparent; border: none; outline: none; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 14px 18px; resize: none; line-height: 1.7; }
+  textarea::placeholder, input::placeholder { color: var(--text-dim); opacity: 0.55; }
+  .path-row { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+  .path-row:last-child { border-bottom: none; }
+  .path-row input { padding: 11px 18px; border: none; }
+  .path-lbl { font-size: 10px; color: var(--accent); padding: 0 10px 0 18px; white-space: nowrap; letter-spacing: 1px; min-width: 70px; }
+  .path-lbl.green { color: var(--accent2); }
+  .path-lbl.purple { color: var(--accent4); }
+  .check-row { padding: 9px 18px; border-top: 1px solid var(--border); }
+  .check-row label { font-size: 11px; color: var(--text-dim); cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .check-row input[type=checkbox] { accent-color: var(--accent); width: 13px; height: 13px; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* Generate button */
+  .gen-btn { width: 100%; padding: 15px; border: none; border-radius: 10px; font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 800; cursor: pointer; letter-spacing: 1px; text-transform: uppercase; transition: all 0.2s; margin-bottom: 20px; position: relative; overflow: hidden; color: #000; }
+  .gen-btn::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent); transform: translateX(-100%); transition: transform 0.4s; }
+  .gen-btn:hover::after { transform: translateX(100%); }
+  .gen-btn:active { transform: scale(0.99); }
+  .gen-btn.blue { background: var(--accent); }
+  .gen-btn.blue:hover { background: #00eeff; box-shadow: 0 0 28px rgba(0,212,255,0.3); }
+  .gen-btn.green { background: var(--accent2); }
+  .gen-btn.green:hover { background: #00ffb0; box-shadow: 0 0 28px rgba(0,255,157,0.3); }
+  .gen-btn.purple { background: var(--accent4); }
+  .gen-btn.purple:hover { background: #d09fff; box-shadow: 0 0 28px rgba(191,127,255,0.3); }
+
+  /* Output */
+  .output-section { display: none; flex-direction: column; gap: 14px; }
+  .output-section.visible { display: flex; }
+  .output-block { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .output-header { background: var(--surface2); padding: 11px 18px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+  .output-label { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; }
+  .copy-btn { background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 4px 12px; font-family: 'JetBrains Mono', monospace; font-size: 10px; cursor: pointer; letter-spacing: 1px; transition: all 0.2s; }
+  .copy-btn:hover { opacity: 0.65; }
+  pre { padding: 16px 18px; font-size: 12px; line-height: 1.85; overflow-x: auto; white-space: pre; color: var(--text); }
+
+  /* Syntax */
+  .k { color: #569cd6; }
+  .s { color: #ce9178; }
+  .c { color: #4a6741; }
+  .v { color: var(--accent2); }
+  .g { color: var(--accent4); }
+
+  /* Stats */
+  .stats { display: flex; gap: 20px; flex-wrap: wrap; padding: 13px 18px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px; }
+  .stat { display: flex; align-items: baseline; gap: 7px; }
+  .stat-val { color: var(--accent); font-weight: 700; font-size: 17px; font-family: 'Syne', sans-serif; }
+  .stat-val.green { color: var(--accent2); }
+  .stat-val.purple { color: var(--accent4); }
+  .stat-label { color: var(--text-dim); font-size: 10px; letter-spacing: 0.5px; }
+
+  .error-msg { background: rgba(255,71,87,0.1); border: 1px solid rgba(255,71,87,0.3); border-radius: 8px; padding: 11px 18px; color: var(--error); font-size: 12px; display: none; margin-bottom: 14px; }
+  .error-msg.visible { display: block; }
+  .optional-badge { font-size: 9px; background: rgba(0,212,255,0.1); color: var(--accent); border-radius: 4px; padding: 2px 6px; letter-spacing: 1px; }
+  .optional-badge.purple { background: rgba(191,127,255,0.12); color: var(--accent4); }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+  textarea.tall { height: 220px; }
+  textarea.short { height: 100px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-left">
+      <div class="tag">// Developer Toolkit</div>
+      <h1>Git <span>Command</span> Generator</h1>
+      <p class="subtitle">Paste paths · Get commands · Ship faster &nbsp;·&nbsp; Ctrl+Enter to generate</p>
+    </div>
+  </header>
+
+  <!-- Tab bar -->
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="migration" onclick="switchTab('migration')">📦 &nbsp;File Migration</button>
+    <button class="tab-btn" data-tab="filediff" onclick="switchTab('filediff')">🔍 &nbsp;Diff by Files</button>
+    <button class="tab-btn" data-tab="branchdiff" onclick="switchTab('branchdiff')">🌿 &nbsp;Diff by Branch</button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       TAB 1 — FILE MIGRATION
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="tab-panel active" id="tab-migration">
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="step-num">1</div>
+        <div class="panel-title">PASTE FILE PATHS</div>
+        <div class="panel-hint">any format accepted</div>
+      </div>
+      <textarea class="tall" id="m-filesInput" placeholder="Paste paths in any format:
+
+D:\_SIEMENS\Codes\_UPSTREAM\project\build.gradle
+D:\_SIEMENS\Codes\_UPSTREAM\project\src\main\Application.java
+D:\_SIEMENS\Codes\_UPSTREAM\project\docs\guide.md
+
+Newlines, commas, mixed slashes — all handled."></textarea>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-header"><div class="step-num">2</div><div class="panel-title">SOURCE ROOT</div><div class="panel-hint">auto-detected</div></div>
+        <div class="path-row"><span class="path-lbl">ROOT</span><input type="text" id="m-sourceRoot" placeholder="e.g. D:\_SIEMENS\...\project" /></div>
+        <div class="check-row"><label><input type="checkbox" id="m-autoDetect" checked> Auto-detect from longest common path</label></div>
+      </div>
+      <div class="panel">
+        <div class="panel-header"><div class="step-num">3</div><div class="panel-title">TEMP BACKUP FOLDER</div></div>
+        <div class="path-row"><span class="path-lbl">DEST</span><input type="text" id="m-tempDest" placeholder="e.g. C:\Temp\my-backup" value="C:\Temp\backup" /></div>
+        <div class="check-row"><label><input type="checkbox" id="m-autoName" checked> Auto-name from project folder</label></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><div class="step-num">4</div><div class="panel-title">BRANCH NAME &nbsp;<span class="optional-badge">OPTIONAL</span></div></div>
+      <div class="path-row" style="border:none"><span class="path-lbl">BRANCH</span><input type="text" id="m-branchName" placeholder="e.g. feature/my-branch  (leave blank to skip commit commands)" /></div>
+    </div>
+
+    <div class="error-msg" id="m-error"></div>
+    <button class="gen-btn blue" onclick="migrationGenerate()">⚡ Generate Migration Commands</button>
+
+    <div class="output-section" id="m-output">
+      <div class="stats" id="m-stats"></div>
+      <div class="output-block">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent)">▶ STEP A — BACKUP TO TEMP</span>
+          <button class="copy-btn" style="color:var(--accent)" onclick="copyBlock('m-backup',this)">COPY</button>
+        </div>
+        <pre id="m-backup"></pre>
+      </div>
+      <div class="output-block">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent2)">▶ STEP B — RESTORE FROM TEMP</span>
+          <button class="copy-btn" style="color:var(--accent2)" onclick="copyBlock('m-restore',this)">COPY</button>
+        </div>
+        <pre id="m-restore"></pre>
+      </div>
+      <div class="output-block" id="m-commitBlock" style="display:none">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent3)">▶ STEP C — COMMIT & PUSH</span>
+          <button class="copy-btn" style="color:var(--accent3)" onclick="copyBlock('m-commit',this)">COPY</button>
+        </div>
+        <pre id="m-commit"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       TAB 2 — DIFF BY FILES
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="tab-panel" id="tab-filediff">
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="step-num green">1</div>
+        <div class="panel-title">PASTE FILE PATHS</div>
+        <div class="panel-hint">any format accepted</div>
+      </div>
+      <textarea class="tall" id="d-filesInput" placeholder="Paste the files you want to diff:
+
+D:\_SIEMENS\Codes\_UPSTREAM\project\build.gradle
+D:\_SIEMENS\Codes\_UPSTREAM\project\src\main\Application.java
+D:\_SIEMENS\Codes\_UPSTREAM\project\docs\guide.md"></textarea>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-header"><div class="step-num green">2</div><div class="panel-title">PROJECT ROOT</div><div class="panel-hint">auto-detected</div></div>
+        <div class="path-row"><span class="path-lbl green">ROOT</span><input type="text" id="d-root" placeholder="auto-detected" /></div>
+        <div class="check-row"><label><input type="checkbox" id="d-autoDetect" checked> Auto-detect from longest common path</label></div>
+      </div>
+      <div class="panel">
+        <div class="panel-header"><div class="step-num green">3</div><div class="panel-title">COMPARE REFS &nbsp;<span class="optional-badge" style="background:rgba(0,255,157,0.1);color:var(--accent2)">OPTIONAL</span></div></div>
+        <div class="path-row"><span class="path-lbl green">FROM</span><input type="text" id="d-from" placeholder="e.g. origin/release  (leave blank for working tree)" /></div>
+        <div class="path-row" style="border:none"><span class="path-lbl green">TO</span><input type="text" id="d-to" placeholder="e.g. origin/my-branch  (leave blank for working tree)" /></div>
+      </div>
+    </div>
+
+    <div class="error-msg" id="d-error"></div>
+    <button class="gen-btn green" onclick="diffGenerate()">🔍 Generate Diff Commands</button>
+
+    <div class="output-section" id="d-output">
+      <div class="stats" id="d-stats"></div>
+      <div class="output-block">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent2)">▶ GIT DIFF — ALL FILES IN ONE COMMAND</span>
+          <button class="copy-btn" style="color:var(--accent2)" onclick="copyBlock('d-all',this)">COPY</button>
+        </div>
+        <pre id="d-all"></pre>
+      </div>
+      <div class="output-block">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent2)">▶ CD INTO PROJECT FIRST</span>
+          <button class="copy-btn" style="color:var(--accent2)" onclick="copyBlock('d-cd',this)">COPY</button>
+        </div>
+        <pre id="d-cd"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       TAB 3 — DIFF BY BRANCH
+  ══════════════════════════════════════════════════════════════ -->
+  <div class="tab-panel" id="tab-branchdiff">
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="step-num purple">1</div>
+        <div class="panel-title">PROJECT PATH &nbsp;<span class="optional-badge purple">OPTIONAL</span></div>
+        <div class="panel-hint">only needed for cd command</div>
+      </div>
+      <div class="path-row" style="border:none"><span class="path-lbl purple">ROOT</span><input type="text" id="b-root" placeholder="e.g. D:\_SIEMENS\...\project  (leave blank if already in project dir)" /></div>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-header"><div class="step-num purple">2</div><div class="panel-title">BASE BRANCH</div></div>
+        <div class="path-row" style="border:none"><span class="path-lbl purple">FROM</span><input type="text" id="b-from" placeholder="e.g. origin/release" value="origin/release" /></div>
+      </div>
+      <div class="panel">
+        <div class="panel-header"><div class="step-num purple">3</div><div class="panel-title">YOUR BRANCH</div></div>
+        <div class="path-row" style="border:none"><span class="path-lbl purple">TO</span><input type="text" id="b-to" placeholder="e.g. origin/feature/my-branch" /></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><div class="step-num purple">4</div><div class="panel-title">SPECIFIC FILES &nbsp;<span class="optional-badge purple">OPTIONAL</span></div><div class="panel-hint">leave blank to diff everything</div></div>
+      <textarea class="short" id="b-files" placeholder="Optionally paste specific file paths to limit the diff to those files only.
+
+D:\_SIEMENS\Codes\_UPSTREAM\project\build.gradle
+D:\_SIEMENS\Codes\_UPSTREAM\project\src\main\Application.java"></textarea>
+    </div>
+
+    <div class="error-msg" id="b-error"></div>
+    <button class="gen-btn purple" onclick="branchDiffGenerate()">🌿 Generate Branch Diff Commands</button>
+
+    <div class="output-section" id="b-output">
+      <div class="stats" id="b-stats"></div>
+      <div class="output-block">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent4)">▶ FULL BRANCH DIFF</span>
+          <button class="copy-btn" style="color:var(--accent4)" onclick="copyBlock('b-full',this)">COPY</button>
+        </div>
+        <pre id="b-full"></pre>
+      </div>
+      <div class="output-block" id="b-filesBlock" style="display:none">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent4)">▶ DIFF — SPECIFIC FILES ONLY</span>
+          <button class="copy-btn" style="color:var(--accent4)" onclick="copyBlock('b-fileonly',this)">COPY</button>
+        </div>
+        <pre id="b-fileonly"></pre>
+      </div>
+      <div class="output-block">
+        <div class="output-header">
+          <span class="output-label" style="color:var(--accent4)">▶ SHOW ONLY CHANGED FILE NAMES</span>
+          <button class="copy-btn" style="color:var(--accent4)" onclick="copyBlock('b-names',this)">COPY</button>
+        </div>
+        <pre id="b-names"></pre>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ─── Shared helpers ────────────────────────────────────────────────────────
+
+function parsePaths(raw) {
+  let lines = raw.replace(/\r\n/g, '\n').split(/[\n,]+/).map(l => l.trim()).filter(l => l);
+  let paths = [];
+  for (let line of lines) {
+    const parts = line.split(/(?=[A-Za-z]:[\\\/])/);
+    for (let p of parts) {
+      p = p.trim().replace(/^["'`]|["'`]$/g, '').trim();
+      if (p) paths.push(p);
+    }
+  }
+  return [...new Set(
+    paths.map(p => p.replace(/\//g, '\\').replace(/\\+/g, '\\').trim())
+         .filter(p => p.length > 2 && p.includes('\\'))
+  )];
+}
+
+function longestCommonPath(paths) {
+  if (!paths.length) return '';
+  const split = paths.map(p => p.split('\\'));
+  let common = split[0];
+  for (let i = 1; i < split.length; i++) {
+    let j = 0;
+    while (j < common.length && j < split[i].length &&
+           common[j].toLowerCase() === split[i][j].toLowerCase()) j++;
+    common = common.slice(0, j);
+  }
+  if (common.length && common[common.length - 1].includes('.')) common = common.slice(0, -1);
+  return common.join('\\');
+}
+
+function relativePath(fullPath, root) {
+  if (fullPath.toLowerCase().startsWith(root.toLowerCase())) {
+    let rel = fullPath.slice(root.length);
+    return rel.startsWith('\\') ? rel.slice(1) : rel;
+  }
+  return fullPath;
+}
+
+// For git diff: keep path from "src/" onwards (git expects paths relative to repo root,
+// which typically means starting at src/main/... or src/test/...)
+function relativePathForDiff(fullPath, root) {
+  // Try to find src/ segment and keep from there
+  const normalized = fullPath.replace(/\//g, '\\');
+  const srcMatch = normalized.match(/\\(src\\.*)/i);
+  if (srcMatch) return srcMatch[1];
+  // fallback: strip project root
+  return relativePath(fullPath, root);
+}
+
+function hl(code) {
+  return code
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"([^"]*)"/g, '<span class="s">"$1"</span>')
+    .replace(/\b(foreach|if|in|New-Item|Copy-Item|Join-Path|Split-Path|Write-Host|Out-Null|Test-Path|git diff|git add|git status|git commit|git push|cd)\b/g, '<span class="k">$1</span>')
+    .replace(/(\$\w+)/g, '<span class="v">$1</span>')
+    .replace(/(origin\/\S+)/g, '<span class="g">$1</span>');
+}
+
+function copyBlock(id, btn) {
+  navigator.clipboard.writeText(document.getElementById(id).innerText).then(() => {
+    const orig = btn.textContent;
+    btn.textContent = '✓ COPIED';
+    setTimeout(() => btn.textContent = orig, 2000);
+  });
+}
+
+function showError(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.classList.add('visible');
+}
+function clearError(id) { document.getElementById(id).classList.remove('visible'); }
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector(`[data-tab="${name}"]`).classList.add('active');
+  document.getElementById(`tab-${name}`).classList.add('active');
+}
+
+// ─── TAB 1: Migration ──────────────────────────────────────────────────────
+
+function buildMigScript(source, dest, relFiles, direction) {
+  const isBackup = direction === 'backup';
+  const src = isBackup ? source : dest;
+  const dst = isBackup ? dest : source;
+  const verb = isBackup ? 'Copied' : 'Restored';
+  const filesArr = relFiles.map(f => `    "${f}"`).join(',\n');
+  return `$source = "${src}"\n$dest   = "${dst}"\n\n$files = @(\n${filesArr}\n)\n\nforeach ($file in $files) {\n    $srcPath  = Join-Path $source $file\n    $destPath = Join-Path $dest   $file\n    $destDir  = Split-Path $destPath -Parent\n\n    if (!(Test-Path $destDir)) {\n        New-Item -ItemType Directory -Path $destDir -Force | Out-Null\n    }\n\n    Copy-Item -Path $srcPath -Destination $destPath -Force\n    Write-Host "${verb}: $file"\n}\n\nWrite-Host "\`nAll files ${verb.toLowerCase()} successfully."`;
+}
+
+function migrationGenerate() {
+  clearError('m-error');
+  const raw = document.getElementById('m-filesInput').value;
+  if (!raw.trim()) { showError('m-error', 'Please paste at least one file path.'); return; }
+  const paths = parsePaths(raw);
+  if (!paths.length) { showError('m-error', 'No valid paths detected. Ensure they contain backslashes and a drive letter.'); return; }
+
+  let sourceRoot = document.getElementById('m-sourceRoot').value.trim();
+  if (document.getElementById('m-autoDetect').checked || !sourceRoot) {
+    sourceRoot = longestCommonPath(paths);
+    document.getElementById('m-sourceRoot').value = sourceRoot;
+  }
+  if (!sourceRoot) { showError('m-error', 'Could not auto-detect root. Enter it manually in Step 2.'); return; }
+
+  let tempDest = document.getElementById('m-tempDest').value.trim();
+  if (document.getElementById('m-autoName').checked) {
+    const proj = sourceRoot.split('\\').pop() || 'backup';
+    tempDest = `C:\\Temp\\${proj}-backup`;
+    document.getElementById('m-tempDest').value = tempDest;
+  }
+  if (!tempDest) { showError('m-error', 'Enter a temp destination in Step 3.'); return; }
+
+  const relFiles = paths.map(p => relativePath(p, sourceRoot));
+  const branch = document.getElementById('m-branchName').value.trim();
+
+  document.getElementById('m-backup').innerHTML = hl(buildMigScript(sourceRoot, tempDest, relFiles, 'backup'));
+  document.getElementById('m-restore').innerHTML = hl(buildMigScript(sourceRoot, tempDest, relFiles, 'restore'));
+  document.getElementById('m-commit').innerHTML = hl(`cd "${sourceRoot}"\n\ngit add .\ngit status\ngit commit -m "your commit message here"\ngit push origin ${branch || 'your-branch-name'}`);
+
+  const ext = {};
+  relFiles.forEach(f => { const e = f.includes('.') ? f.split('.').pop().toLowerCase() : 'other'; ext[e] = (ext[e]||0)+1; });
+  const topExts = Object.entries(ext).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,c])=>`${c} .${e}`).join('  ·  ');
+  document.getElementById('m-stats').innerHTML = `
+    <div class="stat"><span class="stat-val">${relFiles.length}</span><span class="stat-label">files</span></div>
+    <div class="stat"><span class="stat-val" style="font-size:13px">${sourceRoot.split('\\').pop()}</span><span class="stat-label">project</span></div>
+    <div class="stat"><span class="stat-val" style="font-size:11px;color:var(--text)">${topExts}</span><span class="stat-label">types</span></div>
+    ${branch ? `<div class="stat"><span class="stat-val" style="font-size:12px;color:var(--accent3)">${branch}</span><span class="stat-label">branch</span></div>` : ''}`;
+
+  document.getElementById('m-commitBlock').style.display = branch ? 'block' : 'none';
+  const out = document.getElementById('m-output');
+  out.classList.add('visible');
+  setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+}
+
+document.getElementById('m-autoDetect').addEventListener('change', function() {
+  const i = document.getElementById('m-sourceRoot'); i.disabled = this.checked; i.style.opacity = this.checked ? '0.35' : '1';
+});
+document.getElementById('m-autoName').addEventListener('change', function() {
+  const i = document.getElementById('m-tempDest'); i.disabled = this.checked; i.style.opacity = this.checked ? '0.35' : '1';
+});
+
+// ─── TAB 2: Diff by Files ──────────────────────────────────────────────────
+
+function diffGenerate() {
+  clearError('d-error');
+  const raw = document.getElementById('d-filesInput').value;
+  if (!raw.trim()) { showError('d-error', 'Please paste at least one file path.'); return; }
+  const paths = parsePaths(raw);
+  if (!paths.length) { showError('d-error', 'No valid paths detected.'); return; }
+
+  let root = document.getElementById('d-root').value.trim();
+  if (document.getElementById('d-autoDetect').checked || !root) {
+    root = longestCommonPath(paths);
+    document.getElementById('d-root').value = root;
+  }
+  if (!root) { showError('d-error', 'Could not detect root. Enter it manually.'); return; }
+
+  const relFiles = paths; // use full absolute paths — git accepts them and they work reliably
+  const from = document.getElementById('d-from').value.trim();
+  const to   = document.getElementById('d-to').value.trim();
+
+  let refs = '';
+  if (from && to)   refs = `${from} ${to} `;
+  else if (from)    refs = `${from} `;
+  else if (to)      refs = `${to} `;
+
+  const fileList = relFiles.map(f => `"${f}"`).join(' ');
+  const allCmd = `git diff ${refs}-- ${fileList}`;
+  const cdCmd  = `cd "${root}"\n\n${allCmd}`;
+
+  document.getElementById('d-all').innerHTML = hl(allCmd);
+  document.getElementById('d-cd').innerHTML  = hl(cdCmd);
+
+  const ext = {};
+  relFiles.forEach(f => { const e = f.includes('.') ? f.split('.').pop().toLowerCase() : 'other'; ext[e]=(ext[e]||0)+1; });
+  const topExts = Object.entries(ext).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,c])=>`${c} .${e}`).join('  ·  ');
+  document.getElementById('d-stats').innerHTML = `
+    <div class="stat"><span class="stat-val green">${relFiles.length}</span><span class="stat-label">files</span></div>
+    <div class="stat"><span class="stat-val green" style="font-size:13px">${root.split('\\').pop()}</span><span class="stat-label">project</span></div>
+    <div class="stat"><span class="stat-val" style="font-size:11px;color:var(--text)">${topExts}</span><span class="stat-label">types</span></div>
+    ${refs ? `<div class="stat"><span class="stat-val" style="font-size:11px;color:var(--accent4)">${refs.trim()}</span><span class="stat-label">refs</span></div>` : ''}`;
+
+  const out = document.getElementById('d-output');
+  out.classList.add('visible');
+  setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+}
+
+document.getElementById('d-autoDetect').addEventListener('change', function() {
+  const i = document.getElementById('d-root'); i.disabled = this.checked; i.style.opacity = this.checked ? '0.35' : '1';
+});
+
+// ─── TAB 3: Diff by Branch ─────────────────────────────────────────────────
+
+function branchDiffGenerate() {
+  clearError('b-error');
+  const root = document.getElementById('b-root').value.trim();
+  const from = document.getElementById('b-from').value.trim();
+  const to   = document.getElementById('b-to').value.trim();
+
+  if (!from) { showError('b-error', 'Please enter the base branch in Step 1.'); return; }
+  if (!to)   { showError('b-error', 'Please enter your branch in Step 2.'); return; }
+
+  const cdPrefix = root ? `cd "${root}"\n\n` : '';
+
+  const rawFiles = document.getElementById('b-files').value.trim();
+  let relFiles = [];
+  if (rawFiles) {
+    const filePaths = parsePaths(rawFiles);
+    relFiles = filePaths; // use full absolute paths
+  }
+
+  const fullDiff  = `${cdPrefix}git diff ${from} ${to}`;
+  const namesDiff = `${cdPrefix}git diff --name-only ${from} ${to}`;
+
+  document.getElementById('b-full').innerHTML  = hl(fullDiff);
+  document.getElementById('b-names').innerHTML = hl(namesDiff);
+
+  if (relFiles.length) {
+    const fileList = relFiles.map(f => `"${f}"`).join(' ');
+    document.getElementById('b-fileonly').innerHTML = hl(`${cdPrefix}git diff ${from} ${to} -- ${fileList}`);
+    document.getElementById('b-filesBlock').style.display = 'block';
+  } else {
+    document.getElementById('b-filesBlock').style.display = 'none';
+  }
+
+  document.getElementById('b-stats').innerHTML = `
+    <div class="stat"><span class="stat-val purple">${from}</span><span class="stat-label">base</span></div>
+    <div class="stat"><span class="stat-val purple">${to}</span><span class="stat-label">your branch</span></div>
+    ${relFiles.length ? `<div class="stat"><span class="stat-val purple">${relFiles.length}</span><span class="stat-label">specific files</span></div>` : '<div class="stat"><span class="stat-val" style="font-size:11px;color:var(--text-dim)">full diff</span><span class="stat-label">mode</span></div>'}`;
+
+  const out = document.getElementById('b-output');
+  out.classList.add('visible');
+  setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+}
+
+// ─── Global Ctrl+Enter ────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    const active = document.querySelector('.tab-panel.active').id;
+    if (active === 'tab-migration')   migrationGenerate();
+    else if (active === 'tab-filediff')    diffGenerate();
+    else if (active === 'tab-branchdiff')  branchDiffGenerate();
+  }
+});
+</script>
+</body>
+</html>
